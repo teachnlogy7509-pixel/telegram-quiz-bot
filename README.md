@@ -11,9 +11,6 @@
 - Voice messages with Gemini
 - Fun commands: `/shayari`, `/gm`, `/confess`
 - `/image [model] <topic>` uses the live non-paid Pollinations image catalogue
-- `/studynote <topic>` creates a readable Hindi-English study card
-- `/song <name>` returns YouTube / YouTube Music search links for a song title
-- `/song` re-sends a Telegram audio message when used as a reply
 
 ## Railway environment variables
 Set:

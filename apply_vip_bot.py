@@ -20,11 +20,9 @@ premium_handlers='''    app.add_handler(CommandHandler("hub", lambda u,c: premiu
     app.add_handler(CommandHandler("premium", lambda u,c: premium_hub.cmd_hub(u,c,db,leaderboard)))
     app.add_handler(CommandHandler("profile", lambda u,c: premium_hub.cmd_profile(u,c,db,leaderboard)))
     app.add_handler(CommandHandler("dailychallenge", lambda u,c: premium_hub.cmd_dailychallenge(u,c,quiz_module,db,vip_commands)))
-    app.add_handler(CommandHandler("focuspro", premium_hub.cmd_focuspro))
-    app.add_handler(CommandHandler("focusstop", premium_hub.cmd_focusstop))
     app.add_handler(CallbackQueryHandler(lambda u,c: premium_hub.handle_button(u,c,db,leaderboard,quiz_module),pattern="^rh_"))'''
 if 'CommandHandler("hub"' not in s:
  line='    app.add_handler(CommandHandler("aistatus", multi_provider.cmd_aistatus))'
  s=s.replace(line,line+'\n'+premium_handlers)
-if '/hub — Premium' not in s:s=s.replace('📚 Quiz & Study:','👑 Premium:\n/hub — Premium command center\n/profile — VIP profile card\n/dailychallenge — Daily 10Q challenge\n/focuspro <minutes> — Focus timer\n/focusstop — Stop focus\n\n📚 Quiz & Study:')
+if '/hub — Premium' not in s:s=s.replace('📚 Quiz & Study:','👑 Premium:\n/hub — Premium command center\n/profile — VIP profile card\n/dailychallenge — Daily 10Q challenge\n\n📚 Quiz & Study:')
 p.write_text(s);print('All VIP bot modules wired')
