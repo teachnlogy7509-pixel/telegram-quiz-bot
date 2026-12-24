@@ -98,3 +98,7 @@ def grant_bonus_xp(
             "p_admin_telegram_user_id": int(admin_telegram_user_id),
         },
     )
+
+
+def get_live_board(chat_id: int) -> dict:
+    return _rpc("get_telegram_live_board", {"p_chat_id": int(chat_id)})

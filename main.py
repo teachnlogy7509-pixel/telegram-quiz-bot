@@ -804,6 +804,7 @@ HELP_TEXT = """
 /leaderboard — Top 10 players
 /myrank — अपनी rank और stats
 /toptoday — आज के top scores
+/liveboard — आज और इस सप्ताह के live scores
 /mystats — XP और quiz stats
 /resetscore — अपना score reset
 
@@ -965,6 +966,24 @@ async def cmd_myrank(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     chat_id = update.effective_chat.id
     await update.message.reply_text(leaderboard.format_my_rank(user.id, chat_id), parse_mode=ParseMode.MARKDOWN)
+
+async def cmd_liveboard(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await check_bot_active(update, context):
+        return
+    if update.effective_chat.type not in ("group", "supergroup"):
+        await update.message.reply_text("यह command quiz वाले group में इस्तेमाल करें।")
+        return
+    result = await asyncio.to_thread(supabase_sync.get_live_board, update.effective_chat.id)
+    if not result.get("success"):
+        await update.message.reply_text("⚠️ Live leaderboard अभी उपलब्ध नहीं है। Admin Supabase setup और Railway logs जाँचें।")
+        return
+    def section(title, rows):
+        lines = [title]
+        for pos, row in enumerate(rows, 1):
+            name = str(row.get("name") or "Telegram User").replace("\n", " ")[:80]
+            lines.append(f"{pos}. {name} — {int(row.get('xp') or 0):+} XP | ✅ {int(row.get('correct') or 0)} ❌ {int(row.get('wrong') or 0)}")
+        return "\n".join(lines) if rows else title + "\nअभी कोई answer दर्ज नहीं हुआ।"
+    await update.message.reply_text(section("📅 आज का Top 10 (IST)", result.get("today") or []) + "\n\n" + section("🏆 इस सप्ताह का Top 10", result.get("week") or []) + "\n\n🔄 नया सप्ताह हर सोमवार 12:00 AM IST से।")
 
 async def cmd_toptoday(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await check_bot_active(update, context): return
@@ -1306,6 +1325,7 @@ def main():
     app.add_handler(CommandHandler("leaderboard", cmd_leaderboard))
     app.add_handler(CommandHandler("myrank", cmd_myrank))
     app.add_handler(CommandHandler("toptoday", cmd_toptoday))
+    app.add_handler(CommandHandler("liveboard", cmd_liveboard))
     app.add_handler(CommandHandler("resetscore", cmd_resetscore))
     app.add_handler(CommandHandler("timer", cmd_timer))
     app.add_handler(CommandHandler("schedule", vip_scheduler.cmd_schedule))
