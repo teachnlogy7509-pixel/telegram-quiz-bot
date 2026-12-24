@@ -1,11 +1,9 @@
 """Premium RATHOD HUB experience for Telegram."""
 from __future__ import annotations
-import asyncio
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
 APP_URL="https://teachnlogy7509-pixel.github.io/RATHOD-HUB/"
-_focus_tasks={}
 
 def _tier(score):
  score=int(score or 0)
@@ -32,7 +30,7 @@ async def cmd_hub(update,context,db_module,leaderboard_module):
        "🧠 NCERT + PRO question engine\n"
        "🏆 Permanent App-linked leaderboard\n"
        "📅 Multiple daily schedules\n"
-       "🎯 Focus mode & premium profile\n"
+       "💎 Premium profile\n"
        "━━━━━━━━━━━━━━━━━━\n"
        "अपना command center चुनें:")
  await update.effective_message.reply_text(text,parse_mode=ParseMode.MARKDOWN,reply_markup=keyboard())
@@ -64,25 +62,6 @@ async def cmd_dailychallenge(update,context,quiz_module,db_module,vip_commands):
  try:await vip_commands.cmd_proquiz(update,context,quiz_module,db_module)
  finally:context.args=old
 
-async def cmd_focuspro(update,context):
- try:minutes=int((context.args or [25])[0])
- except ValueError:return await update.effective_message.reply_text("Use: /focuspro <minutes>")
- minutes=max(1,min(180,minutes));key=(update.effective_chat.id,update.effective_user.id)
- old=_focus_tasks.pop(key,None)
- if old:old.cancel()
- await update.effective_message.reply_text(f"🎯 *VIP FOCUS STARTED*\n⏱ {minutes} minutes\n📵 Telegram बंद करके focused study करें।",parse_mode=ParseMode.MARKDOWN)
- async def finish():
-  try:
-   await asyncio.sleep(minutes*60)
-   await context.bot.send_message(chat_id=key[0],text=f"🏆 Focus complete! {minutes} minutes की शानदार study हुई। अब /dailychallenge से revision check करें।")
-  except asyncio.CancelledError:pass
- _focus_tasks[key]=asyncio.create_task(finish())
-
-async def cmd_focusstop(update,context):
- key=(update.effective_chat.id,update.effective_user.id);task=_focus_tasks.pop(key,None)
- if task:task.cancel();await update.effective_message.reply_text("⏹ Focus timer stopped.")
- else:await update.effective_message.reply_text("कोई active focus timer नहीं है।")
-
 async def handle_button(update,context,db_module,leaderboard_module,quiz_module):
  q=update.callback_query;await q.answer();data=q.data
  if data=="rh_profile":await q.message.reply_text(await profile_text(update.effective_user.id,update.effective_chat.id,db_module,leaderboard_module),parse_mode=ParseMode.MARKDOWN)
@@ -94,5 +73,5 @@ async def handle_button(update,context,db_module,leaderboard_module,quiz_module)
 
 async def init_commands(application):
  await application.bot.set_my_commands([
-  BotCommand("hub","Premium command center"),BotCommand("proquiz","Ultra-level NEET quiz"),BotCommand("dailychallenge","10Q daily VIP challenge"),BotCommand("profile","VIP student profile"),BotCommand("focuspro","Premium focus timer"),BotCommand("focusstop","Stop focus timer"),BotCommand("quiz","Create topic quiz"),BotCommand("pyq","PYQ-style quiz"),BotCommand("leaderboard","Top players"),BotCommand("schedule","Add daily quiz time"),BotCommand("schedulelist","View schedules"),BotCommand("aistatus","AI provider status"),BotCommand("help","All commands")
+  BotCommand("hub","Premium command center"),BotCommand("proquiz","Ultra-level NEET quiz"),BotCommand("dailychallenge","10Q daily VIP challenge"),BotCommand("profile","VIP student profile"),BotCommand("quiz","Create topic quiz"),BotCommand("pyq","PYQ-style quiz"),BotCommand("leaderboard","Top players"),BotCommand("schedule","Add daily quiz time"),BotCommand("schedulelist","View schedules"),BotCommand("aistatus","AI provider status"),BotCommand("help","All commands")
  ])

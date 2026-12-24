@@ -7,9 +7,7 @@ import sys
 import random
 import os
 import tempfile
-import shutil
 import traceback
-import yt_dlp
 import httpx
 from urllib.parse import quote_plus
 from datetime import datetime, timedelta
@@ -34,7 +32,6 @@ import multi_provider
 import premium_hub
 import scheduler as sched_module
 import supabase_sync
-import study_notes
 import neet_hindi
 from quiz import verify_gemini_key, verify_groq_keys, generate_voice_response, generate_questions_from_pdf
 
@@ -676,8 +673,7 @@ async def cmd_image(update, context):
         await update.message.reply_text(
             "इस्तेमाल: /image <topic>\n"
             "उदाहरण: /image fungi\n"
-            "Models: /imagemodels\n"
-            "Readable notes: /studynote fungi"
+            "Models: /imagemodels"
         )
         return
     try:
@@ -753,19 +749,6 @@ async def cmd_image(update, context):
     await wait.edit_text("❌ सभी उपलब्ध non-paid image models fail हुए। Railway logs देखें।")
 
 
-async def cmd_studynote(update, context):
-    if not await check_bot_active(update,context): return
-    topic=" ".join(context.args or []).strip()[:180]
-    if not topic: await update.message.reply_text("इस्तेमाल: /studynote <topic>\nउदाहरण: /studynote fungi");return
-    wait=await update.message.reply_text(f"📚 {topic} का readable study card बन रहा है…")
-    try:
-        card,notes=await study_notes.create(topic,quiz_module)
-        await update.message.reply_photo(photo=card,caption=f"📚 {notes['title']}\n⚠️ NCERT से verify करें।")
-        try: await wait.delete()
-        except Exception: pass
-    except Exception as exc:
-        logger.exception("Study note failed");await wait.edit_text("❌ Study note नहीं बना। Gemini/Groq key और Railway logs जाँचें।\n"+str(exc)[:220])
-
 HELP_TEXT = """
 🤖 Telegram Quiz Bot
 
@@ -778,8 +761,6 @@ HELP_TEXT = """
 /hub — Premium command center
 /profile — VIP profile card
 /dailychallenge — Daily 10Q challenge
-/focuspro <minutes> — Focus timer
-/focusstop — Stop focus
 
 📚 Quiz & Study:
 /quiz <topic> <number> — Quiz शुरू करें
@@ -819,13 +800,9 @@ HELP_TEXT = """
 /files — Saved files देखें
 /file <नाम> — File भेजें
 
-🎵 Song:
-/song <गाने का नाम> — Song search link
-/song — Reply किए गए Telegram audio को दोबारा भेजें
 
 🌟 Fun:
 /image <topic> — Topic illustration
-/studynote <topic> — Readable study card
 /imagemodels — Image models
 /shayari
 /gm
@@ -1066,117 +1043,6 @@ async def on_poll_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
         username = answer.user.username or ""
         await quiz_module.handle_group_poll_answer(context.bot, chat_id, answer.user.id, name, username, answer.poll_id, selected)
 
-async def cmd_song(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Search YouTube and send a small audio file in private chats or groups."""
-    if not await check_bot_active(update, context):
-        return
-
-    if not update.message:
-        return
-
-    song_name = " ".join(context.args or []).strip()
-    if not song_name:
-        await update.message.reply_text("❌ इस्तेमाल: /song <गाने का नाम>")
-        return
-
-    chat_id = update.effective_chat.id
-    msg = await update.message.reply_text("🎵 गाना ढूँढा जा रहा है…")
-    temp_dir = tempfile.mkdtemp(prefix="telegram_song_")
-
-    # Railway must provide ffmpeg/ffprobe because yt-dlp uses them for MP3 conversion.
-    # nixpacks.toml installs ffmpeg during Railway build.
-    ffmpeg_path = shutil.which("ffmpeg")
-    ffprobe_path = shutil.which("ffprobe")
-    if not ffmpeg_path or not ffprobe_path:
-        await msg.edit_text(
-            "❌ Song system setup error: Railway में ffmpeg/ffprobe नहीं मिला।\n\n"
-            "Deploy को नया build देकर फिर कोशिश करें।"
-        )
-        shutil.rmtree(temp_dir, ignore_errors=True)
-        return
-
-    # Convert to MP3 with ffmpeg so Telegram receives a predictable file.
-    # 96 kbps keeps most normal songs comfortably below the Bot API upload limit.
-    ydl_opts = {
-        "format": "bestaudio/best",
-        "outtmpl": os.path.join(temp_dir, "%(id)s.%(ext)s"),
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "socket_timeout": 30,
-        "retries": 3,
-        "fragment_retries": 3,
-        "concurrent_fragment_downloads": 1,
-        "restrictfilenames": True,
-        "default_search": "ytsearch1",
-        "postprocessors": [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": "96",
-        }],
-        "postprocessor_args": ["-vn"],
-        "ffmpeg_location": ffmpeg_path,
-    }
-
-    try:
-        def download_audio():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(f"ytsearch1:{song_name}", download=True)
-                entries = info.get("entries") or []
-                if not entries:
-                    raise RuntimeError("गाना नहीं मिला।")
-                item = entries[0]
-                video_id = item.get("id")
-                if not video_id:
-                    raise RuntimeError("YouTube result का ID नहीं मिला।")
-                # FFmpegExtractAudio changes the extension to .mp3.
-                audio_path = os.path.join(temp_dir, f"{video_id}.mp3")
-                if not os.path.exists(audio_path):
-                    # Some extractors return a different filename; find the converted MP3.
-                    mp3s = [
-                        os.path.join(temp_dir, name)
-                        for name in os.listdir(temp_dir)
-                        if name.lower().endswith(".mp3")
-                    ]
-                    if not mp3s:
-                        raise RuntimeError("ऑडियो कन्वर्ट नहीं हो पाया। Railway में ffmpeg उपलब्ध नहीं है।")
-                    audio_path = mp3s[0]
-                return audio_path, item
-
-        loop = asyncio.get_running_loop()
-        audio_file, info = await loop.run_in_executor(None, download_audio)
-
-        if not audio_file or not os.path.exists(audio_file):
-            raise RuntimeError("ऑडियो फ़ाइल डाउनलोड नहीं हुई।")
-
-        size_mb = os.path.getsize(audio_file) / (1024 * 1024)
-        if size_mb > 49:
-            raise RuntimeError("ऑडियो 49 MB से बड़ा है; छोटा/दूसरा version आज़माएँ।")
-
-        title = (info.get("title") or song_name).strip()[:64]
-        artist = (info.get("artist") or info.get("uploader") or "").strip()[:64]
-
-        with open(audio_file, "rb") as audio:
-            await context.bot.send_audio(
-                chat_id=chat_id,
-                audio=audio,
-                caption=f"🎧 {title}",
-                title=title,
-                performer=artist or None,
-            )
-        await msg.delete()
-
-    except Exception as exc:
-        logger.exception("Song error")
-        await msg.edit_text(
-            "❌ गाना भेजा नहीं जा सका।\n"
-            f"कारण: {str(exc)[:220]}"
-        )
-    finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-
-
 async def handle_normal_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await check_bot_active(update, context): return
     if update.effective_chat.type in ['group', 'supergroup'] and update.message and update.message.text:
@@ -1299,8 +1165,6 @@ def main():
     app.add_handler(CommandHandler("premium", lambda u,c: premium_hub.cmd_hub(u,c,db,leaderboard)))
     app.add_handler(CommandHandler("profile", lambda u,c: premium_hub.cmd_profile(u,c,db,leaderboard)))
     app.add_handler(CommandHandler("dailychallenge", lambda u,c: premium_hub.cmd_dailychallenge(u,c,quiz_module,db,vip_commands)))
-    app.add_handler(CommandHandler("focuspro", premium_hub.cmd_focuspro))
-    app.add_handler(CommandHandler("focusstop", premium_hub.cmd_focusstop))
     app.add_handler(CallbackQueryHandler(lambda u,c: premium_hub.handle_button(u,c,db,leaderboard,quiz_module),pattern="^rh_"))
     app.add_handler(CommandHandler("pdfquiz", cmd_pdfquiz))
     app.add_handler(CommandHandler("leaderboard", cmd_leaderboard))
@@ -1316,7 +1180,6 @@ def main():
 
     # Study handlers
     app.add_handler(CommandHandler("image", cmd_image))
-    app.add_handler(CommandHandler("studynote", cmd_studynote))
     app.add_handler(CommandHandler("imagemodels", cmd_imagemodels))
 
     # Fun handlers
@@ -1324,7 +1187,6 @@ def main():
     app.add_handler(CommandHandler("gm", cmd_gm))
     app.add_handler(CommandHandler("lovememe", cmd_lovememe))
     app.add_handler(CommandHandler("confess", cmd_confess))
-    app.add_handler(CommandHandler("song", cmd_song))
     app.add_handler(CommandHandler("mystats", cmd_mystats))
 
     app.add_handler(MessageHandler(filters.VOICE, handle_voice))
